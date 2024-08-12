@@ -1,0 +1,23 @@
+Altium Designer Pick and Place Locations
+C:\Users\rodri\Desktop\Turing\Breakout_Board_ToF_Sensor\Project Outputs for Breakout_Board_ToF_Sensor\Pick Place for Main_PCB.txt
+
+========================================================================================================================
+File Design Information:
+
+Date:       02/07/24
+Time:       11:45
+Revision:   Not in VersionControl
+Variant:    No variations
+Units used: mm
+
+Designator Center-X(mm) Center-Y(mm) Layer       Rotation 
+J1         65.6590      104.4720     BottomLayer 180      
+C3         68.5042      101.0000     TopLayer    270      
+U1         68.1087      97.4695      TopLayer    180      
+R2         66.3723      94.2340      TopLayer    90       
+R1         62.5156      96.2410      TopLayer    0        
+R5         64.0000      101.0670     TopLayer    90       
+R4         65.9130      101.0670     TopLayer    90       
+R3         62.5156      98.4000      TopLayer    180      
+C2         72.8980      97.9170      TopLayer    270      
+C1         68.1990      94.3177      TopLayer    270      
