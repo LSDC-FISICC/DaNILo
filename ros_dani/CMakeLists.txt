@@ -138,7 +138,7 @@ include_directories(
 ## With catkin_make all packages are built within a single CMake context
 ## The recommended prefix ensures that target names across packages don't collide
 # add_executable(${PROJECT_NAME}_node src/ros_dani_node.cpp)
-add_executable(odometry_publisher src/enel_odom.cpp)
+add_executable(odometry_publisher src/DaNI_odom.cpp)
 target_link_libraries (odometry_publisher ${catkin_LIBRARIES})
 
 ## Rename C++ executable without prefix
