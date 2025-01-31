@@ -17,6 +17,8 @@ find_package(catkin REQUIRED COMPONENTS
   tf
 )
 
+find_package(Eigen3 REQUIRED)
+
 ## System dependencies are found with CMake's conventions
 # find_package(Boost REQUIRED COMPONENTS system)
 
@@ -122,8 +124,12 @@ catkin_package(
 include_directories(
 # include
   ${catkin_INCLUDE_DIRS}
+  #${Eigen3_INCLUDE_DIRS}
+  
 )
 
+
+include_directories(/usr/include/eigen3)
 ## Declare a C++ library
 # add_library(${PROJECT_NAME}
 #   src/${PROJECT_NAME}/ros_dani.cpp
@@ -171,7 +177,7 @@ target_link_libraries (odometry_publisher ${catkin_LIBRARIES})
 # )
 
 catkin_install_python(PROGRAMS  
-    scripts/teleop_twist_keyboard.py
+    scripts/teleop.py
     DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 
