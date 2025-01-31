@@ -3,6 +3,8 @@
 #include <nav_msgs/Odometry.h>
 #include <geometry_msgs/Twist.h>
 
+#include <Eigen/Dense>
+
 class OdomRover
 {
   public:
@@ -24,6 +26,11 @@ class OdomRover
 
     ros::Time current_time = ros::Time::now();
     ros::Time last_time = ros::Time::now();
+
+    //
+    Eigen::Matrix3d sigma_p = 0.01*Eigen::Matrix3d::Identity();
+
+    
 };
 
 OdomRover::OdomRover()
@@ -33,8 +40,12 @@ OdomRover::OdomRover()
     odom_pub = nh_.advertise<nav_msgs::Odometry>("odom", 50);
 }
 
+
+
 void OdomRover::wheelVelocitiesCallback(const geometry_msgs::Twist::ConstPtr& velocities)
 {
+
+
     // Tomamos las velocidades lineales y angulares del mensaje recibido
     double vx = velocities->linear.x;   // Velocidad lineal en el eje x (m/s)
     double vy = velocities->linear.y;   // Velocidad lineal en el eje y (m/s)
@@ -51,6 +62,42 @@ void OdomRover::wheelVelocitiesCallback(const geometry_msgs::Twist::ConstPtr& ve
     x += delta_x;
     y += delta_y;
     th += delta_th;
+
+    //covar
+    double r = 0.05; // Radio de la rueda en metros
+    double b = 0.19; // Distancia entre ruedas en metros
+
+    double ang_z = velocities->angular.z;
+
+    double vel_r = vx / r + ang_z * b / r; //velocidades angulares
+    double vel_l = vx / r - ang_z * b / r;
+
+    double k = 0.01;
+    double s_r = vel_r*r*dt;
+    double s_l = vel_l*r*dt;
+    double s = (s_r+s_l)/2;
+    double path_th = (s_r-s_l)/b;
+
+    double sigma_r =  k * fabs(s_r);
+    double sigma_l =  k * fabs(s_l);
+
+    Eigen::Matrix2d sigma_delta;
+    Eigen::Matrix3d f_p;
+    Eigen::MatrixXd f_delta(3, 2);
+
+    sigma_delta <<  sigma_r, 0,
+                          0, sigma_l;
+
+    
+    f_p <<  1, 0, -s*sin(th+path_th/2),
+            0, 1, -s*cos(th+path_th/2),
+            0, 0, 1;
+
+    f_delta <<  cos(th+path_th/2)/2 - s*sin(th+path_th/2)/(2*b), cos(th+path_th/2)/2 + s*sin(th+path_th/2)/(2*b),
+                sin(th+path_th/2)/2 + s*cos(th+path_th/2)/(2*b), sin(th+path_th/2)/2 - s*cos(th+path_th/2)/(2*b),
+                1/b, -1/b;
+
+    sigma_p =  f_p * sigma_p * f_p.transpose() + f_delta * sigma_delta * f_delta.transpose();
 
     // Crear un cuaternión a partir de la orientación (yaw)
     geometry_msgs::Quaternion odom_quat = tf::createQuaternionMsgFromYaw(th);
@@ -86,10 +133,20 @@ void OdomRover::wheelVelocitiesCallback(const geometry_msgs::Twist::ConstPtr& ve
     odom.twist.twist.linear.y = vy;
     odom.twist.twist.angular.z = vth;
 
+    odom.pose.covariance = {sigma_p (0,0), sigma_p (0,1), 0, 0, 0, sigma_p (0,2),
+                            sigma_p (1,0), sigma_p (1,1), 0, 0, 0, sigma_p (1,2),
+                                        0,             0, 1, 0, 0,             0,
+                                        0,             0, 0, 1, 0,             0,
+                                        0,             0, 0, 0, 1,             0,
+                            sigma_p (2,0), sigma_p (2,1), 0, 0, 0, sigma_p (2,2)};
+
+
     // Publicar el mensaje
     odom_pub.publish(odom);
 
     last_time = current_time;
+    
+   
 }
 
 int main(int argc, char** argv)
