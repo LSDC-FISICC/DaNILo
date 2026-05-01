@@ -23,7 +23,7 @@ DaNILo/
 
 | Component | Details |
 |-----------|---------|
-| Microcontroller | STM32F4 Discovery (STM32F429ZITx, ARM Cortex-M4) |
+| Microcontroller | [STM32F4 Discovery](https://www.st.com/en/evaluation-tools/stm32f429i-disc1.html) (STM32F429ZITx, ARM Cortex-M4) |
 | Drive motors | 2× geared DC motors with quadrature optical encoders |
 | Drivetrain | Skid-steering (4 wheels, 2 independent motor channels) |
 | Encoder resolution | 100 PPR / 400 CPR (quadrature) |
