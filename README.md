@@ -2,7 +2,7 @@
 
 ![DaNILo robot](DaNILo.jpeg)
 
-DaNILo is a four-wheeled skid-steering robot platform designed for research and education. It uses two geared DC motors with quadrature optical encoders, an STM32F4 Discovery board running closed-loop PID speed controllers, a ROS 1 software stack for high-level control and navigation, and a [YDLidar TG50](https://www.ydlidar.com/products/view/26.html) for [GMapping](https://wiki.ros.org/gmapping) SLAM.
+DaNILo is a four-wheeled skid-steering robot platform designed for research and education. It uses two geared DC motors with quadrature optical encoders, an STM32F4 Discovery board running closed-loop PID speed controllers, a ROS 1 software stack for high-level control and navigation, and a [YDLidar TG50](https://www.ydlidar.com/product/ydlidar-tg50) for [GMapping](https://wiki.ros.org/gmapping) SLAM.
 
 ---
 
@@ -27,7 +27,7 @@ DaNILo/
 | Drive motors | 2× geared DC motors with quadrature optical encoders |
 | Drivetrain | Skid-steering (4 wheels, 2 independent motor channels) |
 | Encoder resolution | 100 PPR / 400 CPR (quadrature) |
-| Lidar | [YDLidar TG50](https://www.ydlidar.com/products/view/26.html) |
+| Lidar | [YDLidar TG50](https://www.ydlidar.com/product/ydlidar-tg50) |
 | Depth camera (optional) | [Intel RealSense D435i](https://www.intelrealsense.com/depth-camera-d435i/) |
 | Host computer | Any Linux PC running ROS 1 (Noetic) |
 | Host ↔ MCU link | USB–UART at 115 200 baud (`/dev/ttyUSB0`) |
