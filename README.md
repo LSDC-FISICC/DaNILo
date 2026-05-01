@@ -1,6 +1,8 @@
 # DaNILo — Differential Drive Robot Platform
 
-DaNILo is a four-wheeled skid-steering robot platform designed for research and education. It uses two geared DC motors with quadrature optical encoders, an STM32F4 Discovery board running closed-loop PID speed controllers, a ROS 1 software stack for high-level control and navigation, and a YDLidar TG50 for GMapping SLAM.
+![DaNILo robot](../DaNILo.jpeg)
+
+DaNILo is a four-wheeled skid-steering robot platform designed for research and education. It uses two geared DC motors with quadrature optical encoders, an STM32F4 Discovery board running closed-loop PID speed controllers, a ROS 1 software stack for high-level control and navigation, and a [YDLidar TG50](https://www.ydlidar.com/products/view/26.html) for [GMapping](https://wiki.ros.org/gmapping) SLAM.
 
 ---
 
@@ -25,7 +27,8 @@ DaNILo/
 | Drive motors | 2× geared DC motors with quadrature optical encoders |
 | Drivetrain | Skid-steering (4 wheels, 2 independent motor channels) |
 | Encoder resolution | 100 PPR / 400 CPR (quadrature) |
-| Lidar | YDLidar TG50 |
+| Lidar | [YDLidar TG50](https://www.ydlidar.com/products/view/26.html) |
+| Depth camera (optional) | [Intel RealSense D435i](https://www.intelrealsense.com/depth-camera-d435i/) |
 | Host computer | Any Linux PC running ROS 1 (Noetic) |
 | Host ↔ MCU link | USB–UART at 115 200 baud (`/dev/ttyUSB0`) |
 
@@ -118,7 +121,7 @@ Covariance grows proportionally to wheel motion using a slip model (`k = 0.01`).
 
 #### `teleop_dani` (external)
 
-Standard `teleop_twist_keyboard` node launched from `launch_dani.launch`. Publishes keyboard-driven commands to `/cmd_vel`.
+Standard [`teleop_twist_keyboard`](https://wiki.ros.org/teleop_twist_keyboard) node launched from `launch_dani.launch`. Publishes keyboard-driven commands to `/cmd_vel`.
 
 ### Launch
 
@@ -150,13 +153,40 @@ This starts all three nodes: `serial`, `teleop_dani`, and `odometry`.
 
 ## SLAM — YDLidar TG50
 
-The robot mounts a **YDLidar TG50** for 2-D laser scanning. Use the `ydlidar_ros` driver and configure it to publish on `/scan`, then run **GMapping**:
+The robot mounts a **[YDLidar TG50](https://www.ydlidar.com/products/view/26.html)** for 2-D laser scanning. Use the [`ydlidar_ros`](https://github.com/YDLIDAR/ydlidar_ros) driver and configure it to publish on `/scan`, then run **[GMapping](https://wiki.ros.org/gmapping)**:
 
 ```bash
 rosrun gmapping slam_gmapping scan:=/scan
 ```
 
 Ensure the `base_link → laser` static transform is published to match the physical lidar mounting position.
+
+---
+
+## Optional — Intel RealSense D435i
+
+An [Intel RealSense D435i](https://www.intelrealsense.com/depth-camera-d435i/) depth camera can be mounted on the robot for RGB-D perception or visual odometry.
+
+### Installation
+
+1. Install the [Intel RealSense SDK 2.0 (librealsense)](https://github.com/IntelRealSense/librealsense/blob/master/doc/installation.md) on the host PC.
+2. Install the [realsense-ros](https://github.com/IntelRealSense/realsense-ros) ROS wrapper into your catkin workspace:
+
+```bash
+cd ~/catkin_ws/src
+git clone https://github.com/IntelRealSense/realsense-ros.git
+cd ~/catkin_ws
+catkin_make
+source devel/setup.bash
+```
+
+### Launch
+
+```bash
+roslaunch realsense2_camera rs_camera.launch
+```
+
+This publishes color, depth, and aligned point-cloud topics under `/camera/`. Publish a `base_link → camera_link` static transform to match the physical mounting position.
 
 ---
 
@@ -184,7 +214,9 @@ source devel/setup.bash
 | Layer | Dependency |
 |-------|-----------|
 | Firmware | Keil MDK, CMSIS-DSP, ARM CMSIS-RTOS |
-| ROS | ROS 1 (Noetic/Melodic), `teleop_twist_keyboard`, `ydlidar_ros`, `gmapping` |
+| ROS | ROS 1 (Noetic/Melodic), [`teleop_twist_keyboard`](https://wiki.ros.org/teleop_twist_keyboard), [`ydlidar_ros`](https://github.com/YDLIDAR/ydlidar_ros), [`gmapping`](https://wiki.ros.org/gmapping) |
+| ROS (optional) | [`realsense-ros`](https://github.com/IntelRealSense/realsense-ros) |
+| Host (optional) | [Intel RealSense SDK 2.0](https://github.com/IntelRealSense/librealsense) |
 | Build (ROS) | Eigen3 (`libeigen3-dev`) |
 
 ---
