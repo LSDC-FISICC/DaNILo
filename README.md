@@ -28,7 +28,7 @@ DaNILo/
 | Drivetrain | Skid-steering (4 wheels, 2 independent motor channels) |
 | Encoder resolution | 100 PPR / 400 CPR (quadrature) |
 | Lidar | [YDLidar TG50](https://www.ydlidar.com/product/ydlidar-tg50) |
-| Depth camera (optional) | [Intel RealSense D435i](https://www.intelrealsense.com/depth-camera-d435i/) |
+| Depth camera (optional) | [Intel RealSense D435i](https://www.realsenseai.com/products/depth-camera-d435i/) |
 | Host computer | Any Linux PC running ROS 1 (Noetic) |
 | Host ↔ MCU link | USB–UART at 115 200 baud (`/dev/ttyUSB0`) |
 
@@ -165,7 +165,7 @@ Ensure the `base_link → laser` static transform is published to match the phys
 
 ## Optional — Intel RealSense D435i
 
-An [Intel RealSense D435i](https://www.intelrealsense.com/depth-camera-d435i/) depth camera can be mounted on the robot for RGB-D perception or visual odometry.
+An [Intel RealSense D435i](https://www.realsenseai.com/products/depth-camera-d435i/) depth camera can be mounted on the robot for RGB-D perception or visual odometry.
 
 ### Installation
 
