@@ -32,6 +32,12 @@ DaNILo/
 | Host computer | Any Linux PC running ROS 1 (Noetic) |
 | Host ↔ MCU link | USB–UART at 115 200 baud (`/dev/ttyUSB0`) |
 
+### Drivetrain & Encoder Mechanics
+
+Each motor includes an internal gearbox. The output shaft of that gearbox is connected to a secondary stage that drives both wheels on the same side, with a gear ratio of **2:1** (two turns of the motor output shaft per one turn of the wheel-side gearbox output).
+
+The optical encoders are mounted directly on the motor output shaft, **before** this secondary gear stage. As a result, encoder readings reflect motor-shaft speed, not wheel speed. To obtain the actual wheel angular velocity the encoder value must be divided by 2.
+
 ### STM32 Pin Assignment
 
 | Signal | Pin(s) | Timer |

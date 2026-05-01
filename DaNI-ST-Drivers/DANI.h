@@ -2,12 +2,12 @@
 #define __DANI_H__
 
 #include "stm32f4xx.h"                 // Device header
-#include "arm_math.h"                   // CMSIS:DSP&&Source
+#include "arm_math.h"                  // CMSIS:DSP&&Source
 #include <stdio.h>
 #include <stdlib.h>
 
-#define ADELANTE   1
-#define ATRAS     -1
+#define FORWARD     1
+#define BACKWARD   -1
 #define FREQ 500
 #define	PI	3.14159265358979f
 #define BLOCKSIZE 16
@@ -17,7 +17,8 @@
 #define PID_R_KI 0.001f
 #define PID_L_KP 0.125f
 #define PID_L_KI 0.001f
-#define CUENTAS 3999
+#define COUNTS   3999
+
 
 void Encoder_Init(uint8_t motor);
 void changeDir(float dir, uint8_t motor);
