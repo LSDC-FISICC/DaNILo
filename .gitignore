@@ -1,0 +1,91 @@
+# Build artifacts and object files
+Objects/
+Listings/
+*.o
+*.d
+*.a
+*.lib
+*.axf
+*.elf
+*.hex
+*.bin
+
+# Keil uVision project files
+*.uvguix*
+*.uvoptx
+*.build_log.htm
+*.htm
+*.lnp
+*.iex
+*.dep
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# ROS
+devel/
+install/
+build/
+*.cmake
+CMakeCache.txt
+CMakeFiles/
+Makefile
+
+# IDE and Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# PCB design files (output only, keep source)
+Project Outputs for*/
+*.GBR
+*.GBO
+*.GBT
+*.GBS
+*.GKO
+*.GKP
+*.GTL
+*.GTM
+*.GTS
+*.GTP
+*.drc
+*.DRR
+
+# Debug files
+*.dbgconf
+
+# Dependencies
+PID-Library-main/
+
+# OS files
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Temporary files
+*.tmp
+*.bak
+*.swp
