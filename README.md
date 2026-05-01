@@ -153,7 +153,7 @@ This starts all three nodes: `serial`, `teleop_dani`, and `odometry`.
 
 ## SLAM — YDLidar TG50
 
-The robot mounts a **[YDLidar TG50](https://www.ydlidar.com/products/view/26.html)** for 2-D laser scanning. Use the [`ydlidar_ros`](https://github.com/YDLIDAR/ydlidar_ros) driver and configure it to publish on `/scan`, then run **[GMapping](https://wiki.ros.org/gmapping)**:
+The robot mounts a **[YDLidar TG50](https://www.ydlidar.com/products/view/26.html)** for 2-D laser scanning. Use the [`ydlidar_ros`](https://github.com/ydlidar/ydlidar_ros_driver) driver and configure it to publish on `/scan`, then run **[GMapping](https://wiki.ros.org/gmapping)**:
 
 ```bash
 rosrun gmapping slam_gmapping scan:=/scan
@@ -214,7 +214,7 @@ source devel/setup.bash
 | Layer | Dependency |
 |-------|-----------|
 | Firmware | Keil MDK, CMSIS-DSP, ARM CMSIS-RTOS |
-| ROS | ROS 1 (Noetic/Melodic), [`teleop_twist_keyboard`](https://wiki.ros.org/teleop_twist_keyboard), [`ydlidar_ros`](https://github.com/YDLIDAR/ydlidar_ros), [`gmapping`](https://wiki.ros.org/gmapping) |
+| ROS | ROS 1 (Noetic/Melodic), [`teleop_twist_keyboard`](https://wiki.ros.org/teleop_twist_keyboard), [`ydlidar_ros`](https://github.com/ydlidar/ydlidar_ros_driver), [`gmapping`](https://wiki.ros.org/gmapping) |
 | ROS (optional) | [`realsense-ros`](https://github.com/IntelRealSense/realsense-ros) |
 | Host (optional) | [Intel RealSense SDK 2.0](https://github.com/IntelRealSense/librealsense) |
 | Build (ROS) | Eigen3 (`libeigen3-dev`) |
