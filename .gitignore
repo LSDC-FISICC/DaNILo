@@ -9,12 +9,12 @@ Listings/
 *.elf
 *.hex
 *.bin
+*.htm
+*.html
 
 # Keil uVision project files
 *.uvguix*
 *.uvoptx
-*.build_log.htm
-*.htm
 *.lnp
 *.iex
 *.dep
