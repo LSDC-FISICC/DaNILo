@@ -36,7 +36,7 @@ DaNILo/
 
 Each motor includes an internal gearbox. The output shaft of that gearbox is connected to a secondary stage that drives both wheels on the same side, with a gear ratio of **2:1** (two turns of the motor output shaft per one turn of the wheel-side gearbox output).
 
-The optical encoders are mounted directly on the motor output shaft, **before** this secondary gear stage. As a result, encoder readings reflect motor-shaft speed, not wheel speed. To obtain the actual wheel angular velocity the encoder value must be divided by 2.
+The optical encoders are mounted directly on the motor output shaft, **before** this secondary gear stage. As a result, encoder readings reflect motor-shaft speed, not wheel speed. To obtain the actual wheel angular velocity the encoder value must be divided by 2. The firmware does this (`GEAR` and `RAD_PER_COUNT` in `DANI.h`), so `VEL` and `ENC` are in wheel units.
 
 ### STM32 Pin Assignment
 
@@ -63,10 +63,23 @@ Built with **Keil MDK** (`PITSCO.uvprojx`). The firmware runs a 500 Hz SysTick c
 |-----------|-------|-------------|
 | `FREQ` | 500 Hz | Control loop frequency |
 | `PPR` | 100 | Pulses per revolution |
-| `CPR` | 400 | Counts per revolution (quadrature ×4) |
-| `PID_R_KP` / `PID_L_KP` | 0.125 | Proportional gain (right / left) |
-| `PID_R_KI` / `PID_L_KI` | 0.001 | Integral gain (right / left) |
-| Max velocity | ±3.0 rad/s | Per-wheel command limit |
+| `CPR` | 400 | Counts per motor-shaft revolution (quadrature ×4) |
+| `GEAR` | 2 | Motor shaft to wheel (secondary stage) |
+| `RAD_PER_COUNT` | 2π / (CPR · GEAR) | Wheel angle per encoder count |
+| `PID_R_KP` / `PID_L_KP` | 0.0625 | Proportional gain (right / left) |
+| `PID_R_KI` / `PID_L_KI` | 0.0005 | Integral gain (right / left) |
+| `VEL_LIMIT` | ±6.0 rad/s | Per-wheel command limit |
+| `STREAM_DIV` | 10 | Telemetry every 10 control ticks (50 Hz) |
+
+**Changes of 2026-12-04 (not yet tested on the robot):**
+
+- Both moving-average buffers used to share one index that advanced twice per tick, so each buffer filled only 8 of its 16 slots and the measured speed was **half** the wheel speed. The PID closed the loop on that value, so the wheels turned at about twice the command, and the old ±3.0 rad/s limit acted as about ±6 rad/s. The buffers now share one index that advances once per tick. The PID gains were halved and the limit raised to ±6.0 rad/s to keep the same closed-loop behaviour and top speed; the PID tuning must be checked on the robot.
+- The angle used to be computed from the absolute 16-bit counter cast to `int16_t`, which jumps by 65536 counts every time the counter crosses 32767 (about every 82 wheel turns) and kicks the PID. The firmware now integrates the count difference of each tick, which is correct across wrap-around, into 32-bit accumulated counts.
+- The angle scale used `CPR - 1`; it now uses `CPR · GEAR`.
+- Optional 50 Hz telemetry with accumulated counts, MCU time and PWM duty (see `STREAM` below), for logging data for kinematic identification.
+- Incoming commands are now null-terminated and bounded to the receive buffer.
+
+Bench check after flashing: command `RM/1/1/` for 10 s. The wheels should turn about 1.6 times (10 rad), and `ENC` counts should grow by about 1270 (10 / `RAD_PER_COUNT`).
 | PWM frequency | 1 kHz | Motor driver switching frequency |
 
 ### Serial Protocol
@@ -76,7 +89,9 @@ Commands are sent from the ROS host to the STM32 and responses are read back.
 **Command (host → MCU)**
 ```
 RM/<vel_right>/<vel_left>/\r
+STREAM/<1|0>/\r
 ```
+`STREAM/1/` starts the 50 Hz telemetry and `STREAM/0/` stops it (off at power-up, so the `VEL` polling of the ROS 1 node keeps working).
 Example: `RM/1.57/-1.57/\r` (spin in place at ~0.5 π rad/s each wheel)
 
 **Response (MCU → host)**
@@ -85,7 +100,15 @@ VEL,<omega_right>,<omega_left>
 ```
 Example: `VEL,1.54,-1.55`
 
-Velocities are in **rad/s**. The MCU clamps commands to ±3.0 rad/s before applying them to the PID controllers.
+Velocities are in **rad/s** of the wheel. The MCU clamps commands to ±6.0 rad/s before applying them to the PID controllers.
+
+**Telemetry (MCU → host, while streaming)**
+```
+ENC,<t_ms>,<counts_right>,<counts_left>,<pwm_right>,<pwm_left>
+```
+Example: `ENC,120340,15873,15790,0.412,0.405`
+
+`t_ms` is the MCU time in milliseconds, the counts are accumulated wheel encoder counts (32-bit, `RAD_PER_COUNT` rad each, same sign as `VEL`), and the PWM duty is the signed motor command in [−1, 1]. The host gets the wheel angle of any time window as a difference of counts, without the 16 ms averaging of `VEL`.
 
 ---
 
