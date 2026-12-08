@@ -126,6 +126,9 @@ Bridges ROS velocity commands to the STM32 over serial.
 |-----------|-------|------|-------------|
 | Subscribe | `/cmd_vel` | `geometry_msgs/Twist` | Cartesian velocity commands |
 | Publish | `/wheel_velocities` | `geometry_msgs/Twist` | Wheel angular velocity feedback |
+| Publish | `/dani/enc` | `std_msgs/Float64MultiArray` | `[t_ms, counts_R, counts_L, pwm_R, pwm_L]` exactly as sent by the MCU (firmware a828157 or later) |
+| Publish | `/dani/joint_states` | `sensor_msgs/JointState` | names `[left, right]`; wheel angle [rad], speed from counts / MCU time [rad/s]; `effort` = PWM duty in [−1, 1], **not a torque** (no current sensor) |
+| Publish | `/dani/cmd_wheels` | `std_msgs/Float64MultiArray` | `[ω_R, ω_L]` setpoints actually sent [rad/s], clamped to ±6 |
 
 Converts `(v_x, ω)` to per-wheel angular velocities using differential-drive kinematics:
 
@@ -134,26 +137,15 @@ Converts `(v_x, ω)` to per-wheel angular velocities using differential-drive ki
 ω_L = v_x / r − ω · b / r
 ```
 
-Where `r = 0.05 m` (wheel radius) and `b = 0.19 m` (wheel separation).
+Parameters `~wheel_radius` and `~half_track` default to the values the node always used (`r = 0.5`, `b = 1.0`), which differ from `DaNI_odom.cpp` (`r = 0.05 m`, half track `b = 0.19 m`); `dani_record.launch` sets 0.05 and 0.19. Other parameters: `~port` (`/dev/ttyUSB0`), `~baud` (115200), `~stream` (true).
 
-#### `dani_serial` — `scripts/dani_serial.py` (data sessions, firmware a828157 or later)
-
-Replaces `teleop.py` (only one node may own the serial port). It forwards `/cmd_vel` as `RM/<ω_R>/<ω_L>/` (clamped to ±6 rad/s), sends `STREAM/1/` on start and `RM/0/0/`, `STREAM/0/` on exit, and publishes every 50 Hz `ENC` line:
-
-| Topic | Type | Content |
-|-------|------|---------|
-| `/dani/enc` | `std_msgs/Float64MultiArray` | `[t_ms, counts_R, counts_L, pwm_R, pwm_L]` exactly as sent by the MCU |
-| `/dani/joint_states` | `sensor_msgs/JointState` | names `[left, right]`; wheel angle [rad], speed from counts / MCU time [rad/s]; `effort` = PWM duty in [−1, 1], **not a torque** (no current sensor) |
-| `/dani/cmd_wheels` | `std_msgs/Float64MultiArray` | `[ω_R, ω_L]` setpoints actually sent [rad/s] |
-| `/wheel_velocities` | `geometry_msgs/Twist` | v and ω from the encoder counts, for `odometry_publisher` |
-
-Parameters: `~port` (`/dev/ttyUSB0`), `~baud` (115200), `~wheel_radius` (0.05), `~half_track` (0.19, same meaning as in `DaNI_odom.cpp`), `~cmd_timeout` (0 = off; seconds without `/cmd_vel` before a stop). Works with Python 2 and 3.
+With firmware a828157 or later the node sends `STREAM/1/` on start (`RM/0/0/` and `STREAM/0/` on exit) and publishes every 50 Hz `ENC` line; `/wheel_velocities` then comes from the encoder counts. With the old firmware no `ENC` line arrives and the node polls `VEL/` at 10 Hz, as before. Works with Python 2 and 3.
 
 ```bash
-roslaunch ros_dani dani_record.launch record:=true run:=recta_f_15   # bag in ~/bags/recta_f_15_<date>.bag
+roslaunch ros_dani dani_record.launch record:=true run:=recta_f_10_1   # bag in ~/bags/recta_f_10_1_<date>.bag
 ```
 
-`dani_record.launch` starts `dani_serial`, `odometry` and the keyboard teleop, and with `record:=true` records `/dani/*`, `/cmd_vel`, `/wheel_velocities`, `/odom`, `/scan` and TF. Start the LiDAR driver separately.
+`dani_record.launch` starts the same nodes as `launch_dani.launch` and, with `record:=true`, records `/dani/*`, `/cmd_vel`, `/wheel_velocities`, `/odom`, `/scan` and TF. Start the LiDAR driver separately.
 
 #### `odometry` — `src/DaNI_odom.cpp`
 

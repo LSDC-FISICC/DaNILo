@@ -179,7 +179,6 @@ target_link_libraries (odometry_publisher ${catkin_LIBRARIES})
 
 catkin_install_python(PROGRAMS  
     scripts/teleop.py
-    scripts/dani_serial.py
     DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 
