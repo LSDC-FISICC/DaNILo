@@ -13,6 +13,7 @@ find_package(catkin REQUIRED COMPONENTS
   std_msgs
   geometry_msgs
   nav_msgs
+  sensor_msgs
   roscpp
   tf
 )
@@ -111,7 +112,7 @@ find_package(Eigen3 REQUIRED)
 catkin_package(
 #  INCLUDE_DIRS include
 #  LIBRARIES ros_dani
-  CATKIN_DEPENDS roscpp rospy std_msgs geometry_msgs nav_msgs tf
+  CATKIN_DEPENDS roscpp rospy std_msgs geometry_msgs nav_msgs sensor_msgs tf
 #  DEPENDS system_lib
 )
 
