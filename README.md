@@ -114,7 +114,7 @@ Example: `ENC,120340,15873,15790,0.412,0.405`
 
 ## ROS Package — `ros_dani/`
 
-A standard **catkin** package (ROS 1). Dependencies: `roscpp`, `rospy`, `std_msgs`, `geometry_msgs`, `nav_msgs`, `tf`, and `Eigen3`.
+A standard **catkin** package (ROS 1). Dependencies: `roscpp`, `rospy`, `std_msgs`, `geometry_msgs`, `nav_msgs`, `sensor_msgs`, `tf`, `Eigen3` and `pyserial`.
 
 ### Nodes
 
@@ -135,6 +135,25 @@ Converts `(v_x, ω)` to per-wheel angular velocities using differential-drive ki
 ```
 
 Where `r = 0.05 m` (wheel radius) and `b = 0.19 m` (wheel separation).
+
+#### `dani_serial` — `scripts/dani_serial.py` (data sessions, firmware a828157 or later)
+
+Replaces `teleop.py` (only one node may own the serial port). It forwards `/cmd_vel` as `RM/<ω_R>/<ω_L>/` (clamped to ±6 rad/s), sends `STREAM/1/` on start and `RM/0/0/`, `STREAM/0/` on exit, and publishes every 50 Hz `ENC` line:
+
+| Topic | Type | Content |
+|-------|------|---------|
+| `/dani/enc` | `std_msgs/Float64MultiArray` | `[t_ms, counts_R, counts_L, pwm_R, pwm_L]` exactly as sent by the MCU |
+| `/dani/joint_states` | `sensor_msgs/JointState` | names `[left, right]`; wheel angle [rad], speed from counts / MCU time [rad/s]; `effort` = PWM duty in [−1, 1], **not a torque** (no current sensor) |
+| `/dani/cmd_wheels` | `std_msgs/Float64MultiArray` | `[ω_R, ω_L]` setpoints actually sent [rad/s] |
+| `/wheel_velocities` | `geometry_msgs/Twist` | v and ω from the encoder counts, for `odometry_publisher` |
+
+Parameters: `~port` (`/dev/ttyUSB0`), `~baud` (115200), `~wheel_radius` (0.05), `~half_track` (0.19, same meaning as in `DaNI_odom.cpp`), `~cmd_timeout` (0 = off; seconds without `/cmd_vel` before a stop). Works with Python 2 and 3.
+
+```bash
+roslaunch ros_dani dani_record.launch record:=true run:=recta_f_15   # bag in ~/bags/recta_f_15_<date>.bag
+```
+
+`dani_record.launch` starts `dani_serial`, `odometry` and the keyboard teleop, and with `record:=true` records `/dani/*`, `/cmd_vel`, `/wheel_velocities`, `/odom`, `/scan` and TF. Start the LiDAR driver separately.
 
 #### `odometry` — `src/DaNI_odom.cpp`
 
