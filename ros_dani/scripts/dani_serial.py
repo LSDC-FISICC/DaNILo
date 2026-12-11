@@ -23,7 +23,10 @@ and every /cmd_vel is turned into "RM/<w_R>/<w_L>/" (rad/s per wheel, clamped to
 
 Each message is stamped with the ROS time of arrival; wheel speeds use the MCU t_ms, so they do
 not carry the USB jitter. With the old firmware no ENC line arrives and the node falls back to
-polling "VEL/" at 10 Hz. On exit it sends "RM/0/0/" and "STREAM/0/".
+polling "VEL/" at 10 Hz. If the port is lost (USB unplugged), it is reopened every second and
+STREAM/1/ sent again. While no ENC arrives, STREAM/1/ is sent again every 2 s, and after 5 s
+the log says whether the board answers VEL (old firmware) or nothing at all (port, baud, cable).
+On exit it sends "RM/0/0/" and "STREAM/0/".
 
 Parameters: port (/dev/ttyUSB0), baud (115200), wheel_radius (0.05 m), half_track (0.19 m),
 stream (true), cmd_timeout (0 = off; > 0 sends RM/0/0/ when /cmd_vel stops for that many seconds:
@@ -81,9 +84,14 @@ class DaniSerial(Node):
         self.last_enc = 0.0                 # wall time of the last ENC line
         self.last_cmd = None                # wall time of the last non-zero /cmd_vel
         self.n_bad = 0
+        self.t_start = time.time()
+        self.last_stream_req = 0.0          # wall time of the last STREAM/1/ sent
+        self.n_vel = 0                      # VEL replies received (old-firmware fallback)
+        self.n_enc = 0
+        self.warned_no_enc = False
 
         if self.stream:
-            self.write('STREAM/1/')
+            self.request_stream()
         self.create_timer(0.1, self.timer_callback)
         self.reader_thread = threading.Thread(target=self.reader, daemon=True)
         self.reader_thread.start()
@@ -100,9 +108,43 @@ class DaniSerial(Node):
                 self.get_logger().warn('Error opening serial port: %s' % e)
                 time.sleep(0.5)
 
-    def write(self, text):
+    def reconnect(self):
+        # Puerto perdido (cable USB desconectado, placa reiniciada): cerrar y reabrir cada segundo.
         with self.lock:
-            self.serial_port.write((text + '\r').encode('ASCII'))
+            try:
+                self.serial_port.close()
+            except Exception:
+                pass
+        self.prev = None
+        while self.running and rclpy.ok():
+            time.sleep(1.0)
+            try:
+                with self.lock:
+                    self.serial_port.open()
+            except Exception as e:
+                self.get_logger().warn('Waiting for %s: %s' % (self.serial_port.port, e),
+                                       throttle_duration_sec=10.0)
+                continue
+            self.get_logger().info('Serial port %s reopened' % self.serial_port.port)
+            if self.stream:
+                self.request_stream()
+            return
+
+    def request_stream(self):
+        self.last_stream_req = time.time()
+        self.write('STREAM/1/')
+
+    def write(self, text):
+        # Returns False (and logs at most every 5 s) when the port is closed or the write fails.
+        with self.lock:
+            if not self.serial_port.is_open:
+                return False
+            try:
+                self.serial_port.write((text + '\r').encode('ASCII'))
+                return True
+            except Exception as e:
+                self.get_logger().warn('Error writing to serial: %s' % e, throttle_duration_sec=5.0)
+                return False
 
     def send_wheels(self, vel_r, vel_l):
         vel_r = max(-VEL_LIMIT, min(VEL_LIMIT, vel_r))
@@ -121,12 +163,26 @@ class DaniSerial(Node):
 
     def timer_callback(self):
         now = time.time()
+        # No ENC yet: send STREAM/1/ again every 2 s (the first one can be lost when the port opens;
+        # the firmware ignores repeats) and say why /dani/enc, /dani/joint_states and /dani/pwm are
+        # silent.
+        if self.stream and now - self.last_enc > 2.0 and now - self.last_stream_req > 2.0:
+            self.request_stream()
+        if self.stream and not self.warned_no_enc and self.n_enc == 0 and now - self.t_start > 5.0:
+            self.warned_no_enc = True
+            if self.n_vel:
+                self.get_logger().warn(
+                    'No ENC telemetry after 5 s, but VEL replies arrive: the STM32 runs firmware older than '
+                    'a828157 (no STREAM/ENC). /dani/enc, /dani/joint_states and /dani/pwm stay silent; '
+                    '/wheel_velocities comes from VEL polling. Flash DaNI-ST-Drivers to get them.')
+            else:
+                self.get_logger().warn(
+                    'Nothing received from the STM32 after 5 s (no ENC, no VEL reply) on %s at %d baud: '
+                    'check the port, the baud rate, the cable and that the board is powered.'
+                    % (self.serial_port.port, self.serial_port.baudrate))
         # Old firmware fallback: ask for the velocities only while no ENC telemetry arrives.
         if now - self.last_enc > 0.5:
-            try:
-                self.write('VEL/')
-            except Exception as e:
-                self.get_logger().warn('Error writing to serial: %s' % e)
+            self.write('VEL/')
         # Optional watchdog
         if self.cmd_timeout > 0 and self.last_cmd is not None and now - self.last_cmd > self.cmd_timeout:
             self.get_logger().warn('No /cmd_vel for %.1f s, stopping the wheels' % self.cmd_timeout)
@@ -147,8 +203,9 @@ class DaniSerial(Node):
             except Exception as e:
                 if not self.running:
                     break  # port closed on shutdown
-                self.get_logger().warn('Error reading from serial: %s' % e)
-                time.sleep(0.5)  # Evitar sobrecarga en caso de error
+                self.get_logger().error('Serial port lost (%s), reconnecting' % e)
+                self.reconnect()
+                buf = b''
                 continue
             if not chunk:
                 continue
@@ -162,6 +219,7 @@ class DaniSerial(Node):
         parts = line.split(',')
         try:
             if parts[0] == 'VEL' and len(parts) == 3:
+                self.n_vel += 1
                 self.publish_twist(float(parts[1]), float(parts[2]))
             elif parts[0] == 'ENC' and len(parts) == 6:
                 self.handle_enc(int(parts[1]), int(parts[2]), int(parts[3]),
@@ -175,6 +233,9 @@ class DaniSerial(Node):
 
     def handle_enc(self, t_ms, c_r, c_l, pwm_r, pwm_l, stamp):
         self.last_enc = time.time()
+        self.n_enc += 1
+        if self.n_enc == 1:
+            self.get_logger().info('ENC telemetry received: publishing /dani/enc, /dani/joint_states, /dani/pwm')
         self.pub_enc.publish(labelled([t_ms, c_r, c_l, pwm_r, pwm_l], 't_ms,counts_R,counts_L,pwm_R,pwm_L'))
         self.pub_pwm.publish(labelled([pwm_l, pwm_r], 'pwm_left,pwm_right'))
 

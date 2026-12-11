@@ -172,6 +172,8 @@ Two colcon packages plus two third-party ones:
 
 Parameters (`config/dani.yaml`): `wheel_radius` 0.05 m, `half_track` 0.19 m (nominal, to be measured; in ROS 1 the node defaulted to 0.5 and 1.0 unless the launch file set them), `baud` 115200, `stream` true, `cmd_timeout` 0 (off; a value > 0 stops the wheels when `/cmd_vel` stops for that long — leave it off with `teleop_twist_keyboard`, which publishes only on key presses). The port is the launch argument `port`.
 
+**If `/dani/enc`, `/dani/joint_states` and `/dani/pwm` are silent:** they are published only for `ENC` lines, which need firmware a828157 or later on the STM32. The node sends `STREAM/1/` again every 2 s while no `ENC` arrives, and after 5 s it logs the cause: VEL replies but no `ENC` means old firmware (rebuild `DaNI-ST-Drivers` in Keil and flash it; the tracked `Objects/PITSCO.axf` is an old April 2026 build without `ENC`, so do not flash it without rebuilding); no reply at all points to the port, baud rate or cable. If the USB link drops, the node reopens the port every second and asks for the stream again.
+
 #### `odometry` — `ros_dani/src/dani_odom.cpp`
 
 | Direction | Topic / Frame | Type | Description |
