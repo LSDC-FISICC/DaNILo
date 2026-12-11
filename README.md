@@ -354,7 +354,7 @@ cd ~/dani_ws && rm -rf src/YDLidar-SDK && source /opt/ros/foxy/setup.bash && col
 source ~/dani_ws/install/setup.bash
 ```
 
-`dani_kiss_icp` downloads the KISS-ICP core, Sophus and robin-map with git the first time it is configured. To build offline, pass local checkouts with `-DFETCHCONTENT_SOURCE_DIR_KISS_ICP=…`, `-DFETCHCONTENT_SOURCE_DIR_SOPHUS=…` and `-DFETCHCONTENT_SOURCE_DIR_ROBIN_MAP=…`. Everything builds with the stock Ubuntu 20.04 toolchain (CMake 3.16, GCC 9, Eigen 3.3, TBB 2020).
+`dani_kiss_icp` downloads the KISS-ICP core, Sophus and robin-map with git the first time it is configured. To build offline, pass local checkouts with `-DFETCHCONTENT_SOURCE_DIR_KISS_ICP=…`, `-DFETCHCONTENT_SOURCE_DIR_SOPHUS=…` and `-DFETCHCONTENT_SOURCE_DIR_ROBIN_MAP=…`. Everything builds with the Ubuntu 20.04 toolchain (CMake 3.16, Eigen 3.3, TBB 2020) and GCC 7, 8 or 9. Jetson images often default to GCC 7 or 8, whose libstdc++ lacks `std::transform_reduce`; `dani_kiss_icp` detects that and compiles KISS-ICP's `Registration.cpp` with an equivalent helper (`include/dani_kiss_icp/transform_reduce_compat.hpp`).
 
 ### Docker (optional)
 
