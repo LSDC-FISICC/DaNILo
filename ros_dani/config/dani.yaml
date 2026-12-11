@@ -1,0 +1,37 @@
+# DaNILo parameters (ROS 2 Foxy). Node names as in the launch files.
+# The serial port, bag_dir, place, surface and run are launch arguments, not set here: in Foxy a
+# value in this file wins over the same parameter passed from a launch file.
+serial:
+  ros__parameters:
+    baud: 115200
+    wheel_radius: 0.05          # r [m], nominal
+    half_track: 0.19            # b [m], half the track, nominal (to be measured)
+    stream: true                # STREAM/1/: 50 Hz ENC telemetry (firmware a828157 or later)
+    cmd_timeout: 0.0            # 0 = off (teleop_twist_keyboard publishes only on key presses)
+
+odometry:
+  ros__parameters:
+    wheel_radius: 0.05
+    half_track: 0.19
+    slip_k: 0.01
+    odom_frame: odom
+    base_frame: base_link
+    publish_tf: true
+
+bag_recorder:
+  ros__parameters:
+    storage: mcap
+    notes_file: notas_sesion.csv
+    topics:
+      - /dani/enc
+      - /dani/joint_states
+      - /dani/pwm
+      - /dani/cmd_wheels
+      - /cmd_vel
+      - /wheel_velocities
+      - /odom
+      - /kiss/odometry
+      - /scan
+      - /tf
+      - /tf_static
+    extra_topics: [""]          # e.g. ["/camera/imu"] with the D435i

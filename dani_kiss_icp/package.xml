@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>dani_kiss_icp</name>
+  <version>0.1.0</version>
+  <description>
+    KISS-ICP LiDAR odometry for ROS 2 Foxy fed straight from a 2D LaserScan (YDLidar TG50 on DaNILo).
+    Builds the KISS-ICP C++ core (PRBonn/kiss-icp, MIT) and publishes /kiss/odometry like the
+    official wrapper, which needs ROS 2 Humble or newer.
+  </description>
+  <maintainer email="lsdc@galileo.edu">LSDC-FISICC</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>git</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>std_srvs</depend>
+  <depend>tf2_ros</depend>
+  <depend>eigen</depend>
+  <depend>tbb</depend>
+
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

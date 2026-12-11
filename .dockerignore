@@ -1,0 +1,5 @@
+*
+!dani.repos
+!ros_dani
+!dani_kiss_icp
+!docker/entrypoint.sh

@@ -44,6 +44,7 @@ wheels/
 # ROS
 devel/
 install/
+log/
 build/
 *.cmake
 CMakeCache.txt
