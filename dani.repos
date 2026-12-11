@@ -1,0 +1,15 @@
+# Third-party ROS 2 packages built from source in the same colcon workspace (vcstool):
+#   cd ~/dani_ws/src && vcs import < DaNILo/dani.repos
+# The YDLidar-SDK is a plain CMake library that ydlidar_ros2_driver finds with find_package:
+# build and install it first (see README, "ROS 2 workspace"). Versions tested on Foxy
+# on 2026-12-11: ydlidar_ros2_driver 6b9f249, YDLidar-SDK e008f32.
+# KISS-ICP is not listed: dani_kiss_icp fetches its C++ core (v1.3.0) at configure time.
+repositories:
+  ydlidar_ros2_driver:
+    type: git
+    url: https://github.com/YDLIDAR/ydlidar_ros2_driver.git
+    version: master          # the humble branch is for Humble and newer
+  YDLidar-SDK:
+    type: git
+    url: https://github.com/YDLIDAR/YDLidar-SDK.git
+    version: master

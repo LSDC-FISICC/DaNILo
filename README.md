@@ -2,7 +2,9 @@
 
 ![DaNILo robot](DaNILo.jpeg)
 
-DaNILo is a four-wheeled skid-steering robot platform designed for research and education. It uses two geared DC motors with quadrature optical encoders, an STM32F4 Discovery board running closed-loop PID speed controllers, a ROS 1 software stack for high-level control and navigation, and a [YDLidar TG50](https://www.ydlidar.com/product/ydlidar-tg50) for [GMapping](https://wiki.ros.org/gmapping) SLAM.
+DaNILo is a four-wheeled skid-steering robot platform designed for research and education. It uses two geared DC motors with quadrature optical encoders, an STM32F4 Discovery board running closed-loop PID speed controllers, a **ROS 2 Foxy** software stack for high-level control, odometry and data logging, and a [YDLidar TG50](https://www.ydlidar.com/product/ydlidar-tg50) 2D LiDAR with [KISS-ICP](https://github.com/PRBonn/kiss-icp) LiDAR odometry.
+
+> **Branches:** `ros2` (this branch) runs on ROS 2 Foxy (Ubuntu 20.04, the newest Ubuntu the robot's Jetson supports). `main` keeps the ROS 1 (Noetic/Melodic) catkin package. The firmware is the same on both.
 
 ---
 
@@ -11,7 +13,10 @@ DaNILo is a four-wheeled skid-steering robot platform designed for research and 
 ```
 DaNILo/
 ├── DaNI-ST-Drivers/     # STM32 firmware (Keil MDK project)
-├── ros_dani/            # ROS 1 catkin package
+├── ros_dani/            # ROS 2 package: serial bridge, wheel odometry, bag recorder, launch files
+├── dani_kiss_icp/       # ROS 2 package: KISS-ICP odometry from the 2D LaserScan (Foxy)
+├── docker/              # optional Dockerfile for ROS 2 Foxy on PCs without Ubuntu 20.04
+├── dani.repos           # third-party sources (YDLidar driver and SDK) for vcstool
 └── PCBs/                # Altium Designer PCB projects
     ├── Shield-Discovery-DaNI/          # STM32 Discovery motor-driver shield
     └── Breakout_Board_ToF_Sensor/      # ToF sensor breakout board
@@ -29,8 +34,9 @@ DaNILo/
 | Encoder resolution | 100 PPR / 400 CPR (quadrature) |
 | Lidar | [YDLidar TG50](https://www.ydlidar.com/product/ydlidar-tg50) |
 | Depth camera (optional) | [Intel RealSense D435i](https://www.realsenseai.com/products/depth-camera-d435i/) |
-| Host computer | Any Linux PC running ROS 1 (Noetic) |
+| Host computer | NVIDIA Jetson (Ubuntu 20.04) or any Linux PC running ROS 2 Foxy |
 | Host ↔ MCU link | USB–UART at 115 200 baud (`/dev/ttyUSB0`) |
+| Current sensing | None (Cytron H-bridge): the PWM duty is logged instead |
 
 ### Drivetrain & Encoder Mechanics
 
@@ -91,7 +97,7 @@ Commands are sent from the ROS host to the STM32 and responses are read back.
 RM/<vel_right>/<vel_left>/\r
 STREAM/<1|0>/\r
 ```
-`STREAM/1/` starts the 50 Hz telemetry and `STREAM/0/` stops it (off at power-up, so the `VEL` polling of the ROS 1 node keeps working).
+`STREAM/1/` starts the 50 Hz telemetry and `STREAM/0/` stops it (off at power-up, so hosts that only poll `VEL/` keep working).
 Example: `RM/1.57/-1.57/\r` (spin in place at ~0.5 π rad/s each wheel)
 
 **Response (MCU → host)**
@@ -112,94 +118,188 @@ Example: `ENC,120340,15873,15790,0.412,0.405`
 
 ---
 
-## ROS Package — `ros_dani/`
+## ROS 2 Software (Foxy)
 
-A standard **catkin** package (ROS 1). Dependencies: `roscpp`, `rospy`, `std_msgs`, `geometry_msgs`, `nav_msgs`, `sensor_msgs`, `tf`, `Eigen3` and `pyserial`.
+Two colcon packages plus two third-party ones:
+
+| Package | Contents |
+|---------|----------|
+| `ros_dani` | `dani_serial.py` (serial bridge), `odometry_publisher` (wheel odometry), `bag_recorder.py` + `record.py` (rosbag2 recording), launch files and parameters |
+| `dani_kiss_icp` | `kiss_icp_2d_node`: KISS-ICP LiDAR odometry from `/scan` → `/kiss/odometry` |
+| `ydlidar_ros2_driver` (external, `master` branch) | YDLidar TG50 driver → `/scan` |
+| `teleop_twist_keyboard` (apt) | keyboard driving → `/cmd_vel` |
+
+### Architecture
+
+```
+ teleop_twist_keyboard ──/cmd_vel──┐
+   (or ros2 topic pub, a planner)  │
+                                   ▼
+                     ┌──────────────────────────┐  RM/<w_R>/<w_L>/ , STREAM/1/   ┌──────────────────┐
+                     │  serial  (dani_serial.py)│ ─────────────────────────────▶ │ STM32F4 Discovery│
+                     │  only owner of ttyUSB0   │ ◀───────────────────────────── │ PID @ 500 Hz     │
+                     └──────────────────────────┘  ENC,t_ms,cR,cL,pwmR,pwmL 50 Hz└──────────────────┘
+        /dani/enc  /dani/joint_states  /dani/pwm  /dani/cmd_wheels  /wheel_velocities
+                                                                         │
+                                         odometry (odometry_publisher) ◀─┘ → /odom + TF odom→base_link
+
+ YDLidar TG50 ── ydlidar_ros2_driver ── /scan ── kiss_icp_node (dani_kiss_icp) → /kiss/odometry
+                                                   (uses TF base_link→laser_frame)
+
+ bag_recorder ── ros2 bag record -s mcap ──▶ ~/bags/<day><month>_<place>_<run>_<n>/
+```
+
+**How data is requested from the Discovery.** The board is not polled. When `dani_serial.py` starts it sends `STREAM/1/`, and from then on the firmware pushes one `ENC` line every 10 ticks of its 500 Hz loop (50 Hz). A reader thread splits the lines and publishes them, stamped with the ROS time of arrival; wheel speeds are computed from the MCU `t_ms`, so they do not carry the USB jitter. Each `/cmd_vel` becomes one `RM/…/` command. With firmware older than a828157 (no `ENC`), the node falls back to polling `VEL/` at 10 Hz. On exit it sends `RM/0/0/` and `STREAM/0/`.
+
+**Current.** The DaNI driver has no current sensor. `/dani/pwm` (the signed duty cycle d of each side) replaces the `/motor_amps` topic of the ENEL mini rover. The motor current is estimated offline with the DC-motor model i ≈ (d · V_bat − k_e · ω_motor) / R, using V_bat measured by hand at the start and end of each run and k_e, R from the wheels-in-the-air bench test (ENEL-SINDy `docs/PROTOCOLO_DANI.md`, sections 1 and 3).
 
 ### Nodes
 
-#### `serial` — `scripts/teleop.py`
+#### `serial` — `ros_dani/scripts/dani_serial.py`
 
-Bridges ROS velocity commands to the STM32 over serial.
+(Called `teleop.py` in ROS 1. It is not a teleop: keyboard driving is `teleop_twist_keyboard`.)
 
 | Direction | Topic | Type | Description |
 |-----------|-------|------|-------------|
-| Subscribe | `/cmd_vel` | `geometry_msgs/Twist` | Cartesian velocity commands |
-| Publish | `/wheel_velocities` | `geometry_msgs/Twist` | Wheel angular velocity feedback |
-| Publish | `/dani/enc` | `std_msgs/Float64MultiArray` | `[t_ms, counts_R, counts_L, pwm_R, pwm_L]` exactly as sent by the MCU (firmware a828157 or later) |
-| Publish | `/dani/joint_states` | `sensor_msgs/JointState` | names `[left, right]`; wheel angle [rad], speed from counts / MCU time [rad/s]; `effort` = PWM duty in [−1, 1], **not a torque** (no current sensor) |
+| Subscribe | `/cmd_vel` | `geometry_msgs/Twist` | Body velocity command |
+| Publish | `/dani/enc` | `std_msgs/Float64MultiArray` | `[t_ms, counts_R, counts_L, pwm_R, pwm_L]` exactly as sent by the MCU |
+| Publish | `/dani/joint_states` | `sensor_msgs/JointState` | names `[left, right]`; wheel angle [rad]; speed from counts / MCU time [rad/s]; `effort` = PWM duty in [−1, 1], **not a torque** |
+| Publish | `/dani/pwm` | `std_msgs/Float64MultiArray` | `[pwm_left, pwm_right]` duty in [−1, 1] (channel 1 = left, as in the mini rover); stands in for the motor current |
 | Publish | `/dani/cmd_wheels` | `std_msgs/Float64MultiArray` | `[ω_R, ω_L]` setpoints actually sent [rad/s], clamped to ±6 |
+| Publish | `/wheel_velocities` | `geometry_msgs/Twist` | Body velocity from the encoder counts |
 
-Converts `(v_x, ω)` to per-wheel angular velocities using differential-drive kinematics:
+`(v, ω)` → wheel speeds with differential-drive kinematics, `ω_R = v/r + ω·b/r`, `ω_L = v/r − ω·b/r`.
 
-```
-ω_R = v_x / r + ω · b / r
-ω_L = v_x / r − ω · b / r
-```
+Parameters (`config/dani.yaml`): `wheel_radius` 0.05 m, `half_track` 0.19 m (nominal, to be measured; in ROS 1 the node defaulted to 0.5 and 1.0 unless the launch file set them), `baud` 115200, `stream` true, `cmd_timeout` 0 (off; a value > 0 stops the wheels when `/cmd_vel` stops for that long — leave it off with `teleop_twist_keyboard`, which publishes only on key presses). The port is the launch argument `port`.
 
-Parameters `~wheel_radius` and `~half_track` default to the values the node always used (`r = 0.5`, `b = 1.0`), which differ from `DaNI_odom.cpp` (`r = 0.05 m`, half track `b = 0.19 m`); `dani_record.launch` sets 0.05 and 0.19. Other parameters: `~port` (`/dev/ttyUSB0`), `~baud` (115200), `~stream` (true).
-
-With firmware a828157 or later the node sends `STREAM/1/` on start (`RM/0/0/` and `STREAM/0/` on exit) and publishes every 50 Hz `ENC` line; `/wheel_velocities` then comes from the encoder counts. With the old firmware no `ENC` line arrives and the node polls `VEL/` at 10 Hz, as before. Works with Python 2 and 3.
-
-```bash
-roslaunch ros_dani dani_record.launch record:=true run:=recta_f_10_1   # bag in ~/bags/recta_f_10_1_<date>.bag
-```
-
-`dani_record.launch` starts the same nodes as `launch_dani.launch` and, with `record:=true`, records `/dani/*`, `/cmd_vel`, `/wheel_velocities`, `/odom`, `/scan` and TF. Start the LiDAR driver separately.
-
-#### `odometry` — `src/DaNI_odom.cpp`
-
-Integrates wheel velocities into a full odometry estimate.
+#### `odometry` — `ros_dani/src/dani_odom.cpp`
 
 | Direction | Topic / Frame | Type | Description |
 |-----------|---------------|------|-------------|
-| Subscribe | `/wheel_velocities` | `geometry_msgs/Twist` | Per-wheel angular velocity |
+| Subscribe | `/wheel_velocities` | `geometry_msgs/Twist` | Body velocity |
 | Publish | `/odom` | `nav_msgs/Odometry` | Pose + velocity with covariance |
-| Broadcast | `odom → base_link` | TF | Transform for navigation stack |
+| Broadcast | `odom → base_link` | TF | Transform for the navigation stack (`publish_tf`) |
 
-Covariance grows proportionally to wheel motion using a slip model (`k = 0.01`). Eigen3 handles the covariance matrix propagation.
+Same integration and covariance propagation (slip model, `k = 0.01`) as the ROS 1 node; `r` and `b` are now parameters. The first message only initialises the clock (in ROS 1 the first `dt` ran from the node start).
 
-#### `teleop_dani` (external)
+#### `kiss_icp_node` — `dani_kiss_icp/src/kiss_icp_2d_node.cpp`
 
-Standard [`teleop_twist_keyboard`](https://wiki.ros.org/teleop_twist_keyboard) node launched from `launch_dani.launch`. Publishes keyboard-driven commands to `/cmd_vel`.
+The KISS-ICP algorithm is the unmodified C++ core of [PRBonn/kiss-icp](https://github.com/PRBonn/kiss-icp) v1.3.0 (MIT), fetched with git at build time. Only the ROS node is ours, because the official ROS 2 wrapper needs Humble or newer (`rclcpp_components` targets, C++20, CMake ≥ 3.24) and takes only `PointCloud2`. The node turns each `LaserScan` beam into a point `(r cos a, r sin a, 0)`, which is how ENEL-SINDy checked KISS-ICP on 2D scans (`tools/kiss2d_synthetic_check.py`), and keeps the official interface:
+
+| Direction | Topic / Frame | Type | Description |
+|-----------|---------------|------|-------------|
+| Subscribe | `/scan` | `sensor_msgs/LaserScan` | TG50 scans (best-effort QoS) |
+| Publish | `/kiss/odometry` | `nav_msgs/Odometry` | Pose of `base_link` in `kiss_odom`; twist = last increment / scan period |
+| Service | `/kiss/reset` | `std_srvs/Empty` | Clears the local map and the pose |
+| Broadcast | `kiss_odom → base_link` | TF | Only with `publish_odom_tf: true` (off: `/odom` already publishes TF for `base_link`) |
+
+Parameters (`dani_kiss_icp/config/kiss_icp_tg50.yaml`) keep the names of the KISS-ICP config file; defaults as in the ENEL synthetic check: `data.deskew: false`, `data.max_range: 20.0` (use 50 in long corridors), `mapping.voxel_size: 0.05`. The pose is moved from the LiDAR to `base_link` with the static TF `base_link → laser_frame`, so set the LiDAR mounting in `lidar.launch.py` (`lidar_x/y/z/yaw`). Like any 2D method it degrades along featureless corridors.
+
+#### `bag_recorder` — `ros_dani/scripts/bag_recorder.py`
+
+Records runs with the same layout as the ENEL-SINDy mini-rover bags: one rosbag2 folder per run in **MCAP** storage,
+
+```
+~/bags/11dic_lab_recto_15cms_1/
+├── 11dic_lab_recto_15cms_1_0.mcap
+└── metadata.yaml
+```
+
+named `<day><month>_<place>_<manoeuvre>_<parameter>_<side>_<repetition>` (ENEL-SINDy `docs/EXPERIMENT_PROTOCOL.md`, section 5): give only the part after the place (`recto_15cms`, `arco_u05_v15_izq`, `pivote_w30_der`) and the node adds the date, the place (launch argument `place`) and the next free repetition, so a bag is never overwritten. When a run stops it appends a row to `~/bags/notas_sesion.csv` (bag, start/end time, duration, place, surface, manoeuvre, repetition, median non-zero `v_cmd`/`w_cmd`; battery voltage and incidents are left for the operator).
+
+Recorded topics (`config/dani.yaml`, `extra_topics` adds more, e.g. `/camera/imu`):
+
+| Topic | Mini rover (ENEL-SINDy) equivalent |
+|-------|------------------------------------|
+| `/cmd_vel`, `/odom`, `/kiss/odometry` | same topics |
+| `/dani/enc`, `/dani/joint_states` | `/encoder_speed` |
+| `/dani/pwm` | `/motor_amps` (no current sensor) |
+| `/dani/cmd_wheels`, `/wheel_velocities` | — |
+| `/scan`, `/tf`, `/tf_static` | — (raw scans, to recompute KISS-ICP offline) |
+
+Start and stop callbacks:
+
+| Interface | Name | Type | Use |
+|-----------|------|------|-----|
+| Topic | `/dani/record` | `std_msgs/String` | `"<name>"` starts a run, `"stop"` (or `""`) stops it; repeats are ignored |
+| Service | `/dani/record/start` | `std_srvs/Trigger` | starts a run named with the parameter `run` |
+| Service | `/dani/record/stop` | `std_srvs/Trigger` | stops the current run |
+| Topic | `/dani/record/status` | `std_msgs/String` (latched) | `recording <name>` or `idle` |
+
+From a terminal, use `record.py`; it waits for the recorder before publishing, because in Foxy `ros2 topic pub --once` can exit before the subscription is matched and the message is lost:
+
+```bash
+ros2 run ros_dani record.py recto_15cms
+```
+
+```bash
+ros2 run ros_dani record.py stop
+```
+
+The bag is written by `ros2 bag record -s mcap`, stopped with SIGINT so `metadata.yaml` is complete. `config/qos_overrides.yaml` makes the recorder subscribe to `/scan` as best effort: Foxy's recorder does not match the YDLidar's best-effort publisher on its own and would record no scans. Foxy writes `metadata.yaml` version 4 (the mini-rover bags were recorded with Jazzy, version 9); the MCAP files are read the same way by the `mcap` / `mcap-ros2-support` reader of ENEL-SINDy `extract_bags.py`, which needs its own DaNI loader for the `/dani/*` topics.
 
 ### Launch
 
+| Launch file | Starts |
+|-------------|--------|
+| `ros_dani dani.launch.py` | `serial`, `odometry` (and `teleop_twist_keyboard` in an xterm with `teleop:=true`) — replaces `launch_dani.launch` |
+| `ros_dani lidar.launch.py` | YDLidar TG50 driver and the static TF `base_link → laser_frame` |
+| `dani_kiss_icp kiss_icp_2d.launch.py` | KISS-ICP on `/scan` |
+| `ros_dani dani_record.launch.py` | all of the above plus `bag_recorder` — replaces `dani_record.launch` |
+
+A data session:
+
 ```bash
-roslaunch ros_dani launch_dani.launch
+ros2 launch ros_dani dani_record.launch.py place:=lab surface:=losa_A lidar_z:=0.20
 ```
 
-This starts all three nodes: `serial`, `teleop_dani`, and `odometry`.
+```bash
+ros2 run teleop_twist_keyboard teleop_twist_keyboard
+```
+
+```bash
+ros2 run ros_dani record.py recto_15cms
+```
+
+```bash
+ros2 run ros_dani record.py stop
+```
+
+Launch arguments of `dani_record.launch.py`: `port` (`/dev/ttyUSB0`), `lidar` (true), `lidar_port` (`/dev/ttyUSB1`), `lidar_x/y/z/yaw` (LiDAR mounting from `base_link`, m and rad; measure it), `kiss` (true), `teleop` (false), `bag_dir` (`~/bags`), `place` (`lab`), `surface`, `record` (false) and `run`: `record:=true run:=recto_15cms` records from the start. In Foxy a parameter in a YAML file wins over the same parameter passed from a launch file, so the port, `bag_dir`, `place`, `surface` and `run` are only launch arguments.
+
+Commanded runs are more repeatable than the keyboard. In Foxy, `ros2 topic pub` needs the full type name:
+
+```bash
+ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist '{linear: {x: 0.15}, angular: {z: 0.0}}'
+```
+
+Two USB-serial devices (STM32 and TG50) can swap `ttyUSB0`/`ttyUSB1` between boots; a udev rule with fixed names (for example `/dev/dani_mcu` and `/dev/ydlidar`) avoids that, then pass them as `port:=` and `lidar_port:=`.
 
 ### Topic Graph
 
 ```
-[Keyboard]
-    │  teleop_twist_keyboard
+[Keyboard] teleop_twist_keyboard
     ▼
-/cmd_vel  (geometry_msgs/Twist)
-    │  teleop.py (serial node)
-    ▼
-[STM32 via USART — /dev/ttyUSB0]
-    │  PID @ 500 Hz
-    ▼
-/wheel_velocities  (geometry_msgs/Twist)
-    │  DaNI_odom.cpp
-    ▼
-/odom  (nav_msgs/Odometry)  +  TF: odom → base_link
+/cmd_vel ──▶ serial (dani_serial.py) ──RM/STREAM──▶ STM32 (PID @ 500 Hz)
+                 ▲                                     │ ENC @ 50 Hz
+                 └─────────────────────────────────────┘
+    /dani/enc, /dani/joint_states, /dani/pwm, /dani/cmd_wheels, /wheel_velocities
+                                                              ▼
+                                      odometry ──▶ /odom + TF odom → base_link
+/scan (ydlidar_ros2_driver) ──▶ kiss_icp_node ──▶ /kiss/odometry
 ```
 
 ---
 
 ## SLAM — YDLidar TG50
 
-The robot mounts a **[YDLidar TG50](https://www.ydlidar.com/products/view/26.html)** for 2-D laser scanning. Use the [`ydlidar_ros`](https://github.com/ydlidar/ydlidar_ros_driver) driver and configure it to publish on `/scan`, then run **[GMapping](https://wiki.ros.org/gmapping)**:
+For a map, [`slam_toolbox`](https://github.com/SteveMacenski/slam_toolbox) is available for Foxy (`sudo apt install ros-foxy-slam-toolbox`) and uses `/scan`, `/odom` and the TF tree published above:
 
 ```bash
-rosrun gmapping slam_gmapping scan:=/scan
+ros2 launch slam_toolbox online_async_launch.py
 ```
 
-Ensure the `base_link → laser` static transform is published to match the physical lidar mounting position.
+For kinematic identification the reference must not use wheel odometry, so it is KISS-ICP (`/kiss/odometry`, or offline from the recorded `/scan`), as in ENEL-SINDy.
 
 ---
 
@@ -207,26 +307,17 @@ Ensure the `base_link → laser` static transform is published to match the phys
 
 An [Intel RealSense D435i](https://www.realsenseai.com/products/depth-camera-d435i/) depth camera can be mounted on the robot for RGB-D perception or visual odometry.
 
-### Installation
-
-1. Install the [Intel RealSense SDK 2.0 (librealsense)](https://github.com/IntelRealSense/librealsense/blob/master/doc/installation.md) on the host PC.
-2. Install the [realsense-ros](https://github.com/IntelRealSense/realsense-ros) ROS wrapper into your catkin workspace:
+### Installation and launch (ROS 2 Foxy)
 
 ```bash
-cd ~/catkin_ws/src
-git clone https://github.com/IntelRealSense/realsense-ros.git
-cd ~/catkin_ws
-catkin_make
-source devel/setup.bash
+sudo apt install ros-foxy-realsense2-camera
 ```
-
-### Launch
 
 ```bash
-roslaunch realsense2_camera rs_camera.launch
+ros2 launch realsense2_camera rs_launch.py
 ```
 
-This publishes color, depth, and aligned point-cloud topics under `/camera/`. Publish a `base_link → camera_link` static transform to match the physical mounting position.
+This publishes color, depth and IMU topics under `/camera/`. Publish a `base_link → camera_link` static transform for the physical mounting, and add `/camera/imu` to `extra_topics` of `bag_recorder` to record the gyroscope. On a Jetson, librealsense may have to be built from source ([installation guide](https://github.com/IntelRealSense/librealsense/blob/master/doc/installation.md)).
 
 ---
 
@@ -237,15 +328,47 @@ This publishes color, depth, and aligned point-cloud topics under `/camera/`. Pu
 1. Open `DaNI-ST-Drivers/PITSCO.uvprojx` in Keil MDK.
 2. Build and flash to the STM32F4 Discovery board.
 
-### ROS Package
+### ROS 2 workspace (Ubuntu 20.04, Foxy)
+
+Foxy is end-of-life, but `packages.ros.org` still serves its packages. With ROS 2 Foxy installed:
 
 ```bash
-cd ~/catkin_ws/src
-ln -s /path/to/DaNILo/ros_dani .
-cd ~/catkin_ws
-catkin_make
-source devel/setup.bash
+sudo apt install python3-colcon-common-extensions python3-vcstool python3-serial libeigen3-dev libtbb-dev ros-foxy-rosbag2-storage-mcap ros-foxy-teleop-twist-keyboard
 ```
+
+```bash
+mkdir -p ~/dani_ws/src && cd ~/dani_ws/src && git clone -b ros2 https://github.com/LSDC-FISICC/DaNILo.git && vcs import < DaNILo/dani.repos
+```
+
+The YDLidar SDK is a plain CMake library; install it once:
+
+```bash
+cd ~/dani_ws/src/YDLidar-SDK && mkdir -p build && cd build && cmake .. && make -j4 && sudo make install && sudo ldconfig
+```
+
+```bash
+cd ~/dani_ws && rm -rf src/YDLidar-SDK && source /opt/ros/foxy/setup.bash && colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
+```
+
+```bash
+source ~/dani_ws/install/setup.bash
+```
+
+`dani_kiss_icp` downloads the KISS-ICP core, Sophus and robin-map with git the first time it is configured. To build offline, pass local checkouts with `-DFETCHCONTENT_SOURCE_DIR_KISS_ICP=…`, `-DFETCHCONTENT_SOURCE_DIR_SOPHUS=…` and `-DFETCHCONTENT_SOURCE_DIR_ROBIN_MAP=…`. Everything builds with the stock Ubuntu 20.04 toolchain (CMake 3.16, GCC 9, Eigen 3.3, TBB 2020).
+
+### Docker (optional)
+
+Not needed on the robot: the Jetson runs Foxy natively with the workspace above. The image is for PCs whose Ubuntu (22.04, 24.04) cannot install Foxy, for example to replay bags or test changes on a laptop.
+
+```bash
+docker build -t danilo:foxy -f docker/Dockerfile .
+```
+
+```bash
+docker run -it --rm --network host --privileged -v /dev:/dev -v ~/bags:/root/bags danilo:foxy ros2 launch ros_dani dani_record.launch.py
+```
+
+`ros:foxy-ros-base` has amd64 and arm64 images.
 
 ---
 
@@ -254,10 +377,11 @@ source devel/setup.bash
 | Layer | Dependency |
 |-------|-----------|
 | Firmware | Keil MDK, CMSIS-DSP, ARM CMSIS-RTOS |
-| ROS | ROS 1 (Noetic/Melodic), [`teleop_twist_keyboard`](https://wiki.ros.org/teleop_twist_keyboard), [`ydlidar_ros`](https://github.com/ydlidar/ydlidar_ros_driver), [`gmapping`](https://wiki.ros.org/gmapping) |
-| ROS (optional) | [`realsense-ros`](https://github.com/IntelRealSense/realsense-ros) |
-| Host (optional) | [Intel RealSense SDK 2.0](https://github.com/IntelRealSense/librealsense) |
-| Build (ROS) | Eigen3 (`libeigen3-dev`) |
+| ROS 2 (Foxy) | `rclcpp`, `rclpy`, `tf2_ros`, `nav_msgs`, `sensor_msgs`, `std_srvs`, `rosbag2_storage_mcap`, [`teleop_twist_keyboard`](https://github.com/ros2/teleop_twist_keyboard) |
+| LiDAR | [`ydlidar_ros2_driver`](https://github.com/YDLIDAR/ydlidar_ros2_driver) (`master`) and [`YDLidar-SDK`](https://github.com/YDLIDAR/YDLidar-SDK) |
+| LiDAR odometry | [KISS-ICP](https://github.com/PRBonn/kiss-icp) C++ core v1.3.0, Sophus 1.24.6, robin-map 1.4.0 (fetched by `dani_kiss_icp`), TBB (`libtbb-dev`) |
+| Build | Eigen3 (`libeigen3-dev`), colcon, vcstool, pyserial |
+| ROS 2 (optional) | `realsense2_camera`, `slam_toolbox` |
 
 ---
 

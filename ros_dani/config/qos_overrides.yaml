@@ -1,0 +1,8 @@
+# QoS used by "ros2 bag record" (bag_recorder.py) for topics whose publishers are best effort.
+# Foxy's recorder subscribes as reliable and gets nothing from a best-effort publisher such as
+# the YDLidar driver (SensorDataQoS), so /scan has to be listed here.
+/scan:
+  history: keep_last
+  depth: 100
+  reliability: best_effort
+  durability: volatile
