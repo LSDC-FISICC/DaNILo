@@ -275,22 +275,30 @@ Commanded runs are more repeatable than the keyboard. In Foxy, `ros2 topic pub` 
 ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist '{linear: {x: 0.15}, angular: {z: 0.0}}'
 ```
 
-Both USB-serial bridges (STM32 and TG50) are Silicon Labs CP2102 with the same serial number (`0001`), so they can swap `ttyUSB0`/`ttyUSB1` between boots and `/dev/serial/by-id/` keeps only one link for the two. To find which is which, stop the launch and run:
+Both USB-serial bridges (STM32 and TG50) are Silicon Labs CP2102 with the same serial number (`0001`), so they can swap `ttyUSB0`/`ttyUSB1` between boots and `/dev/serial/by-id/` keeps only one link for the two. A udev rule tells them apart by USB socket and gives them fixed names, which are the launch defaults:
+
+| Device | Launch argument | Name (default) | USB socket (`ID_PATH`) |
+|---|---|---|---|
+| STM32 (CP2102 bridge) | `port` | `/dev/dani_mcu` | `platform-70090000.xusb-usb-0:2:1.0` |
+| YDLidar TG50 (CP2102 adapter, through the USB hub) | `lidar_port` | `/dev/ydlidar` | `platform-70090000.xusb-usb-0:3.2:1.0` |
+
+Install it once on the Jetson:
 
 ```bash
-ros2 run ros_dani find_ports.py
+sudo cp ~/ros2_ws/src/DaNILo/ros_dani/udev/99-dani.rules /etc/udev/rules.d/
 ```
 
-It sends `VEL/` at 115 200 baud (the MCU answers `VEL,...`) and the YDLidar device-info command at 512 000 baud (the LiDAR answers `A5 5A`) on every `/dev/ttyUSB*` and `/dev/ttyACM*`, and prints the matching `port:=` and `lidar_port:=` arguments using `/dev/serial/by-path/` names, which stay fixed as long as each cable stays in the same USB socket. A udev rule keyed on `ID_PATH` with fixed names (for example `/dev/dani_mcu` and `/dev/ydlidar`) gives the same result without arguments.
+```bash
+sudo udevadm control --reload-rules && sudo udevadm trigger && ls -l /dev/dani_mcu /dev/ydlidar
+```
 
-The launch files default to the sockets measured on DaNI's Jetson, so with the cables in place no port argument is needed:
+The names hold across reboots and reconnections as long as each cable stays in the same USB socket. If a cable moves (or on another computer), stop the launch and regenerate the rule:
 
-| Device | Launch argument | Default |
-|---|---|---|
-| STM32 (CP2102 bridge) | `port` | `/dev/serial/by-path/platform-70090000.xusb-usb-0:2:1.0-port0` |
-| YDLidar TG50 (CP2102 adapter, through the USB hub) | `lidar_port` | `/dev/serial/by-path/platform-70090000.xusb-usb-0:3.2:1.0-port0` |
+```bash
+ros2 run ros_dani find_ports.py --udev
+```
 
-If a cable moves to another USB socket, run `find_ports.py` again and pass the new names as `port:=` and `lidar_port:=` (or update the defaults in `ros_dani/launch/`).
+`find_ports.py` sends `VEL/` at 115 200 baud (the MCU answers `VEL,...`) and the YDLidar device-info command at 512 000 baud (the LiDAR answers `A5 5A`) on every `/dev/ttyUSB*` and `/dev/ttyACM*`. It prints which port is which (with its `/dev/serial/by-path/` name, usable as `port:=`/`lidar_port:=` without the rule) and, with `--udev`, writes `./99-dani.rules` for the sockets it found and prints the commands to install it.
 
 ### Topic Graph
 

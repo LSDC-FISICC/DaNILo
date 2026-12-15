@@ -1,5 +1,5 @@
 # YDLidar TG50 with ydlidar_ros2_driver (master branch for Foxy), values of its params/TG.yaml.
-# The port is the launch argument lidar_port (default: the by-path name of the TG50 USB socket, see find_ports.py).
+# The port is the launch argument lidar_port (default /dev/ydlidar, from ros_dani/udev/99-dani.rules).
 ydlidar_ros2_driver_node:
   ros__parameters:
     frame_id: laser_frame

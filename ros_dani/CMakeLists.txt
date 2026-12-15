@@ -24,6 +24,6 @@ install(TARGETS odometry_publisher DESTINATION lib/${PROJECT_NAME})
 # Python nodes: ros2 run ros_dani dani_serial.py / bag_recorder.py / record.py
 install(PROGRAMS scripts/dani_serial.py scripts/bag_recorder.py scripts/record.py scripts/find_ports.py DESTINATION lib/${PROJECT_NAME})
 
-install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY launch config udev DESTINATION share/${PROJECT_NAME})
 
 ament_package()

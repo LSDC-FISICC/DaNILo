@@ -1,0 +1,7 @@
+# DaNI serial devices, matched by USB socket (ID_PATH): both bridges are
+# Silicon Labs CP2102 with the same serial number, so the serial cannot be used.
+# Measured on DaNI's Jetson; regenerate with: ros2 run ros_dani find_ports.py --udev
+# If a cable moves to another USB socket, run it again and reinstall this file.
+
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", ENV{ID_PATH}=="platform-70090000.xusb-usb-0:3.2:1.0", SYMLINK+="ydlidar", MODE="0666"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", ENV{ID_PATH}=="platform-70090000.xusb-usb-0:2:1.0", SYMLINK+="dani_mcu", MODE="0666"
