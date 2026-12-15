@@ -140,7 +140,7 @@ def write_udev(devices, path):
         f.write('\n'.join(lines) + '\n')
     print('Wrote %s. Install it with:' % path)
     print('  sudo cp %s /etc/udev/rules.d/99-dani.rules' % path)
-    print('  sudo udevadm control --reload-rules && sudo udevadm trigger')
+    print('  sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=tty && sudo udevadm settle')
     print('  ls -l /dev/dani_mcu /dev/ydlidar')
 
 

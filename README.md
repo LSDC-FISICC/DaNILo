@@ -289,7 +289,7 @@ sudo cp ~/ros2_ws/src/DaNILo/ros_dani/udev/99-dani.rules /etc/udev/rules.d/
 ```
 
 ```bash
-sudo udevadm control --reload-rules && sudo udevadm trigger && ls -l /dev/dani_mcu /dev/ydlidar
+sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=tty && sudo udevadm settle && ls -l /dev/dani_mcu /dev/ydlidar
 ```
 
 The names hold across reboots and reconnections as long as each cable stays in the same USB socket. If a cable moves (or on another computer), stop the launch and regenerate the rule:
