@@ -2,6 +2,9 @@
 
   ros2 launch ros_dani lidar.launch.py [lidar_port:=/dev/ttyUSB1] [lidar_x:=0.0 lidar_z:=0.20 lidar_yaw:=0.0]
 
+The default lidar_port is the Jetson USB socket where the TG50 adapter is plugged
+(find it with: ros2 run ros_dani find_ports.py).
+
 Set lidar_x/y/z/yaw to the measured mounting of the LiDAR (metres, radians, from base_link).
 Needs ydlidar_ros2_driver and the YDLidar-SDK (see dani.repos and the README).
 """
@@ -19,7 +22,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('lidar_params', default_value=os.path.join(
             get_package_share_directory('ros_dani'), 'config', 'ydlidar_tg50.yaml')),
-        DeclareLaunchArgument('lidar_port', default_value='/dev/ttyUSB1'),
+        DeclareLaunchArgument('lidar_port', default_value='/dev/serial/by-path/platform-70090000.xusb-usb-0:3.2:1.0-port0'),
         DeclareLaunchArgument('lidar_x', default_value='0.0'),
         DeclareLaunchArgument('lidar_y', default_value='0.0'),
         DeclareLaunchArgument('lidar_z', default_value='0.20'),

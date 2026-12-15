@@ -267,7 +267,7 @@ ros2 run ros_dani record.py recto_15cms
 ros2 run ros_dani record.py stop
 ```
 
-Launch arguments of `dani_record.launch.py`: `port` (`/dev/ttyUSB0`), `lidar` (true), `lidar_port` (`/dev/ttyUSB1`), `lidar_x/y/z/yaw` (LiDAR mounting from `base_link`, m and rad; measure it), `kiss` (true), `teleop` (false), `bag_dir` (`~/bags`), `place` (`lab`), `surface`, `record` (false) and `run`: `record:=true run:=recto_15cms` records from the start. In Foxy a parameter in a YAML file wins over the same parameter passed from a launch file, so the port, `bag_dir`, `place`, `surface` and `run` are only launch arguments.
+Launch arguments of `dani_record.launch.py`: `port` (STM32 bridge, default below), `lidar` (true), `lidar_port` (TG50 adapter, default below), `lidar_x/y/z/yaw` (LiDAR mounting from `base_link`, m and rad; measure it), `kiss` (true), `teleop` (false), `bag_dir` (`~/bags`), `place` (`lab`), `surface`, `record` (false) and `run`: `record:=true run:=recto_15cms` records from the start. In Foxy a parameter in a YAML file wins over the same parameter passed from a launch file, so the port, `bag_dir`, `place`, `surface` and `run` are only launch arguments.
 
 Commanded runs are more repeatable than the keyboard. In Foxy, `ros2 topic pub` needs the full type name:
 
@@ -282,6 +282,15 @@ ros2 run ros_dani find_ports.py
 ```
 
 It sends `VEL/` at 115 200 baud (the MCU answers `VEL,...`) and the YDLidar device-info command at 512 000 baud (the LiDAR answers `A5 5A`) on every `/dev/ttyUSB*` and `/dev/ttyACM*`, and prints the matching `port:=` and `lidar_port:=` arguments using `/dev/serial/by-path/` names, which stay fixed as long as each cable stays in the same USB socket. A udev rule keyed on `ID_PATH` with fixed names (for example `/dev/dani_mcu` and `/dev/ydlidar`) gives the same result without arguments.
+
+The launch files default to the sockets measured on DaNI's Jetson, so with the cables in place no port argument is needed:
+
+| Device | Launch argument | Default |
+|---|---|---|
+| STM32 (CP2102 bridge) | `port` | `/dev/serial/by-path/platform-70090000.xusb-usb-0:2:1.0-port0` |
+| YDLidar TG50 (CP2102 adapter, through the USB hub) | `lidar_port` | `/dev/serial/by-path/platform-70090000.xusb-usb-0:3.2:1.0-port0` |
+
+If a cable moves to another USB socket, run `find_ports.py` again and pass the new names as `port:=` and `lidar_port:=` (or update the defaults in `ros_dani/launch/`).
 
 ### Topic Graph
 

@@ -27,10 +27,10 @@ def generate_launch_description():
 
     args = [
         DeclareLaunchArgument('params_file', default_value=params),
-        DeclareLaunchArgument('port', default_value='/dev/ttyUSB0'),
+        DeclareLaunchArgument('port', default_value='/dev/serial/by-path/platform-70090000.xusb-usb-0:2:1.0-port0'),
         DeclareLaunchArgument('teleop', default_value='false'),
         DeclareLaunchArgument('lidar', default_value='true'),
-        DeclareLaunchArgument('lidar_port', default_value='/dev/ttyUSB1'),
+        DeclareLaunchArgument('lidar_port', default_value='/dev/serial/by-path/platform-70090000.xusb-usb-0:3.2:1.0-port0'),
         DeclareLaunchArgument('lidar_x', default_value='0.0'),
         DeclareLaunchArgument('lidar_y', default_value='0.0'),
         DeclareLaunchArgument('lidar_z', default_value='0.20'),
