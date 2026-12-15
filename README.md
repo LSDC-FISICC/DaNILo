@@ -275,7 +275,13 @@ Commanded runs are more repeatable than the keyboard. In Foxy, `ros2 topic pub` 
 ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist '{linear: {x: 0.15}, angular: {z: 0.0}}'
 ```
 
-Two USB-serial devices (STM32 and TG50) can swap `ttyUSB0`/`ttyUSB1` between boots; a udev rule with fixed names (for example `/dev/dani_mcu` and `/dev/ydlidar`) avoids that, then pass them as `port:=` and `lidar_port:=`.
+Both USB-serial bridges (STM32 and TG50) are Silicon Labs CP2102 with the same serial number (`0001`), so they can swap `ttyUSB0`/`ttyUSB1` between boots and `/dev/serial/by-id/` keeps only one link for the two. To find which is which, stop the launch and run:
+
+```bash
+ros2 run ros_dani find_ports.py
+```
+
+It sends `VEL/` at 115 200 baud (the MCU answers `VEL,...`) and the YDLidar device-info command at 512 000 baud (the LiDAR answers `A5 5A`) on every `/dev/ttyUSB*` and `/dev/ttyACM*`, and prints the matching `port:=` and `lidar_port:=` arguments using `/dev/serial/by-path/` names, which stay fixed as long as each cable stays in the same USB socket. A udev rule keyed on `ID_PATH` with fixed names (for example `/dev/dani_mcu` and `/dev/ydlidar`) gives the same result without arguments.
 
 ### Topic Graph
 
